@@ -1,0 +1,94 @@
+---
+title: "TP3"
+format: html
+editor: visual
+---
+
+## Exercice 3
+
+On étudie la consommation de glaces aux Etats-Unis sur une période de 30 semaines du 18 Mars 1950 au 11 Juillet 1953. Les variables sont la période (de la semaine 1 à la semaine 30), et en moyenne sur chaque période : la consommation de glaces par personne ("Consumption", en 1/2 litre), le prix des glaces ("Price", en dollars), le salaire hebdo- madaire moyen par ménage ("Income", en dollars), et la température ("Temp", en degré Fahrenheit). Les données sont disponibles dans le fichier "icecream-R.dat".
+
+1.  Extraire les données et représenter la consommation en fonction des différentes vari- ables.
+
+```{r}
+icecream <- read.table("icecream-R.dat", header = TRUE)
+```
+
+```{r}
+plot(icecream$Consumption ~ ., data = icecream)
+```
+
+2.  On propose de régresser linéairement la consommation sur les trois variables "Price", "Income" et "Temp", en supposant de plus qu’une constante est présente dans le modèle. On note la constante β1 et les trois coefficients associés aux variables précé- dentes respectivement β2, β3 et β4. Réaliser la phase d’estimation de cette régression et commenter le signe des coefficients estimés.
+
+```{r}
+reg <- lm(Consumption ~ Price + Income + Temp, data = icecream)
+summary(reg)
+```
+
+3.  Tester la significativité globale du modèle proposé, i.e. H0 : β2 = β3 = β4 = 0, à l’aide du test de Fisher global.
+
+Pas besoin d'écrire des lignes de code car la valeur du test de significativité globale de Fischer est déjà donné dans le résumé du modèle
+
+```{r}
+n = nrow(icecream)
+SCR <- sum(residuals(reg)^2)
+SCT <- sum((icecream$Consumption - mean(icecream$Consumption))^2)
+Fglob <- ((SCT - SCR) / 3) / (SCR / (n - 4))
+pf(Fglob, 3, n - 4, lower.tail = FALSE)   # p-valeur
+summary(reg)$fstatistic                    # même valeur que Fglob
+```
+
+4.  Tester la significativité de la variable "Price" dans ce modèle au seuil de 5%. Tester de même la significativité de "Income", puis de "Temp".
+
+Le résultat correspond à la colonne Pr(\>\|t\|)
+
+```{r}
+summary(reg)$coefficients          # t value et Pr(>|t|) pour chaque variable
+qt(0.975, n - 4)                   # seuil ≈ 2.06
+```
+
+Pour chaque variable, on rejette H0 : βj = 0 au seuil de 5 % si \|t\| \> 2.06 (ou p-valeur \< 0.05). Attention : chaque test est conditionnel aux autres variables présentes dans le modèle.
+
+5.  Comparer le modèle complet précédent et le modèle sans la variable "Price" à l’aide d’un test de Fisher :
+
+    En basant le calcul sur la somme des carrés résiduelle de chaque modèle;
+
+    En basant le calcul sur le coefficient de détermination de chaque modèle;
+
+    En utilisant la fonction linearHypothesis de la librairie car.
+
+    En utilisant la fonction anova. Quel est la différence entre ce test et le test de Student de significativité de la variable "Price" ?
+
+```{r}
+library(car)
+reg2 <- lm(Consumption ~ Income + Temp, data = icecream)   # avec constante
+```
+
+```{r}
+# 1. Via les SCR
+SCRc <- sum(residuals(reg2)^2)
+F1 <- ((SCRc - SCR) / 1) / (SCR / (n - 4))
+
+F1
+```
+
+```{r}
+# 2. Via les R²
+R2  <- summary(reg)$r.squared
+R2c <- summary(reg2)$r.squared
+F2 <- ((R2 - R2c) / (1 - R2)) * ((n - 4) / 1)
+
+F2
+```
+
+```{r}
+# 3. car
+linearHypothesis(reg, "Price = 0")
+```
+
+```{r}
+# 4. anova
+anova(reg2, reg)
+
+pf(F1, 1, n - 4, lower.tail = FALSE)
+```
