@@ -1,0 +1,93 @@
+---
+title: "TP4"
+format: html
+editor: visual
+---
+
+## Exercice 7
+
+```{r}
+library(car)      # vif, durbinWatsonTest
+library(leaps)    # regsubsets
+library(lmtest)   # bptest, dwtest, bgtest
+```
+
+Le jeu de données "ozone.txt" contient la concentration maximale d’ozone (maxO3) mesurée chaque jour de l’été 2001 à Rennes. Il contient également les températures, la nébulosité et la vitesse du vent mesurés à 9h, 12h et 15h (respectivement T9, T12, T15, Ne9, Ne12, Ne15 et Vx9, Vx12, Vx15), ainsi que la direction principale du vent et la présence ou non de pluie. On désire expliquer au mieux la concentration d’ozone à l’aide des variables disponibles dans le jeu de données.
+
+1\. Analyser le nuage de points et la corrélation linéaire entre maxO3 et chacune des variables quantitatives disponibles (c’est à dire T9, T12, T15, Ne9, Ne12, Ne15, Vx9, Vx12 et Vx15). Est-il raisonnable de supposer qu’il existe un lien linéaire entre maxO3 et ces variables?
+
+```{r}
+ozone <- read.table("ozone.txt", header = TRUE, dec = ".")
+str(ozone)
+```
+
+```{r}
+n_tot <- nrow(ozone)
+n_tot
+```
+
+```{r}
+quant <- c("T9","T12","T15","Ne9","Ne12","Ne15","Vx9","Vx12","Vx15")
+```
+
+```{r}
+# ------------------------------------------------------------
+# Q1. Nuage de points et corrélations avec maxO3
+# ------------------------------------------------------------
+pairs(ozone[, c("maxO3", quant)], pch = 20)
+round(cor(ozone[, c("maxO3", quant)])[, "maxO3"], 2)
+```
+
+2\. Ajuster le modèle de régression linéaire expliquant maxO3 en fonction de toutes les variables quantitatives précédentes. Tester la significativité de chacune des variables explicatives dans ce modèle. Le résultat est-il en accord avec les observations de la question précédente ? Tester également la significativité globale du modèle. Commenter
+
+```{r}
+# ------------------------------------------------------------
+# Q2. Modèle + tests de Student et de Fisher global
+# ------------------------------------------------------------
+reg <- lm(maxO3 ~ T9 + T12 + T15 + Ne9 + Ne12 + Ne15 + Vx9 + Vx12 + Vx15,
+          data = ozone)
+
+summary(reg)
+```
+
+Pour la plupart des variables ( sauf Vx9), on ne peut pas rejeter l'hypothèse selon laquelle elles ne sont pas significatives. Cependant, la statistique de test global indique que au moins un des variables est significative
+
+3.  Calculer les VIF (Variance Inflation Factor) pour chacune des variables explicatives du modèle précédent. En quoi ces valeurs expliquent les résultats des tests de Student effectués ci-dessus?
+
+```{r}
+# ------------------------------------------------------------
+# Q3. VIF
+# ------------------------------------------------------------
+vif(reg)
+# VIF_j = 1 / (1 - R2_j), où R2_j = R2 de la régression de X_j sur les autres
+# variables explicatives. VIF > 5 (ou 10) => colinéarité forte.
+# Un VIF élevé gonfle la variance de beta_j_chapeau, donc réduit la statistique
+# de Student : la variable semble non significative alors qu'elle est liée à maxO3.
+
+```
+
+Certaines variables sont très corrélées avec d'autres. Elles ne sont pas nécéssaires car déjà expliquée par d'autres. Cela explique le résultat à la question précédente, où de nombreuses variables n'étaient pas significatives
+
+4.  On décide d’enlever des variables au modèle précédent. Quelles variables semble- t-il naturel d’enlever au vu de la question précédente? Ajuster le nouveau modèle proposé et répéter les analyses effectuées dans les deux questions précédentes.
+
+On retire T12, T15 , Ne12 et Ne15 et Vx12 (On ne conserve qu'une variable par type d'information
+
+```{r}
+# ------------------------------------------------------------
+# Q4. Retrait de variables redondantes
+# ------------------------------------------------------------
+# Garder une seule variable par groupe (température, nébulosité, vent),
+# en retirant celles qui ont les plus grands VIF :
+reg2 <- lm(maxO3 ~ T12 + Ne9 + Vx9, data = ozone)
+summary(reg2)
+
+```
+
+Les variables (sauf la constante) sont toutes significatives dans ce modèle !
+
+```{r}
+vif(reg2)   # doivent être proches de 1
+
+```
+
+Les variables restantes ne sont pas corrélées entre elles
