@@ -91,3 +91,126 @@ vif(reg2)   # doivent être proches de 1
 ```
 
 Les variables restantes ne sont pas corrélées entre elles
+
+5.  Mettre en oeuvre une sélection automatique du meilleur sous-modèle possible du "gros" modèle ajusté dans la question 2, selon le critère BIC. On pourra utiliser la fonction regsubsets de la libraire leaps (puis plot.regsubsets) ou step. Com- parer le modèle retenu avec le modèle choisi à la question précédente.
+
+```{r}
+# ------------------------------------------------------------
+# Q5. Sélection automatique selon BIC
+# ------------------------------------------------------------
+sel <- regsubsets(maxO3 ~ T9 + T12 + T15 + Ne9 + Ne12 + Ne15 + Vx9 + Vx12 + Vx15,
+                  data = ozone, nvmax = 9)
+selec <- summary(sel)
+plot(sel, scale = "bic")
+selec$which[which.min(selec$bic), ]          # variables retenues par BIC
+
+
+```
+
+```{r}
+# Alternative avec step (BIC <=> k = log(n))
+reg_bic <- step(reg, k = log(n_tot), trace = 0)
+formula(reg_bic)
+# Comparer avec reg2 de la Q4.
+```
+
+On retombe sur le même choix de variables que celui qu'on a réalisé manuellement.
+
+6.  Appliquer la sélection automatique précédente en vous basant sur d’autres critères que BIC. Les modèles retenus sont-ils les mêmes? Si non, lequel semble préférable?
+
+```{r}
+# ------------------------------------------------------------
+# Q6. Autres critères : AIC, Cp de Mallows, R2 ajusté
+# ------------------------------------------------------------
+reg_aic <- step(reg, k = 2, trace = 0)   # AIC
+formula(reg_aic)
+
+```
+
+Avec l'AIC, le modèle selectionné contient une variable de plus
+
+```{r}
+plot(sel, scale = "Cp")
+selec$which[which.min(selec$cp), ]
+```
+
+La CP de Mallow nous invite à choisir les mêmes variables que le critère AIC
+
+```{r}
+plot(sel, scale = "adjr2")
+selec$which[which.max(selec$adjr2), ]
+```
+
+```{r}
+
+# Ordre habituel (du plus parcimonieux au moins parcimonieux) :
+# BIC < Cp / AIC < R2 ajusté. BIC a le moins de risque de sur-ajustement.
+# On retient en général le modèle BIC : T12 + Ne9 + Vx9.
+
+```
+
+7.  Analyser les résidus du modèle sélectionné à la question précédente par des représentations graphiques et en effectuant des tests d’homoscédasticité et de non-corrélation des résidus. Toutes les hypothèses d’un modèle linéaire semblent-elles vérifiées?
+
+```{r}
+# ------------------------------------------------------------
+# Q7. Analyse des résidus du modèle sélectionné
+# ------------------------------------------------------------
+reg_sel <- lm(maxO3 ~ T12 + Ne9 + Vx9, data = ozone)
+par(mfrow = c(2, 2)); plot(reg_sel); par(mfrow = c(1, 1))
+
+plot(residuals(reg_sel), type = "b", main = "Résidus dans l'ordre des jours")
+
+```
+
+```{r}
+bptest(reg_sel)                  # H0 : homoscédasticité (Breusch-Pagan)
+```
+
+p-value \> 0.05. on ne peut pas rejeter l'hypothése d'homoscédacité
+
+```{r}
+dwtest(reg_sel)                  # H0 : pas d'autocorrélation d'ordre 1
+bgtest(reg_sel, order = 2)       # Breusch-Godfrey
+
+```
+
+On rejette l'hypothèse selon laquelle il n'y a pas d'autocorrélation entre les résidus
+
+```{r}
+shapiro.test(residuals(reg_sel)) # normalité
+```
+
+Ici, on peut accepter H0 : les résidus suivent une loi gaussienne
+
+`Conclusion : autocorrélation des résidus (série temporelle journalière),` `donc l'hypothèse de non-corrélation des erreurs n'est pas vérifiée.`
+
+8.  Afin de résoudre le problème d’auto-corrélation des résidus, on propose d’ajouter la maximum d’ozone de la veille dans le modèle. Créer cette variable, que l’on nommera maxO3v et ajouter-la au jeu de données. Observe-t-on un lien linéaire entre maxO3 et maxO3v ?
+
+```{r}
+# ------------------------------------------------------------
+# Q8. Ozone de la veille
+# ------------------------------------------------------------
+ozone$maxO3v <- c(NA, ozone$maxO3[-n_tot])   # suppose les lignes ordonnées par jour
+plot(ozone$maxO3v, ozone$maxO3, pch = 20,
+     xlab = "maxO3 de la veille", ylab = "maxO3")
+```
+
+```{r}
+cor(ozone$maxO3, ozone$maxO3v, use = "complete.obs")
+```
+
+9.  Ajuster le modèle de régression contenant maxO3v comme variable explicative sup- plémentaire. Analyser les résultats de l’ajustement : les hypothèses d’un modèle linéaire sont-elles vérifiées?
+
+```{r}
+# ------------------------------------------------------------
+# Q9. Modèle avec maxO3v
+# ------------------------------------------------------------
+oz <- na.omit(ozone[, c("maxO3","T12","Ne9","Vx9","maxO3v")])  # même échantillon pour Q10
+reg3 <- lm(maxO3 ~ T12 + Ne9 + Vx9 + maxO3v, data = oz)
+summary(reg3)
+vif(reg3)
+par(mfrow = c(2, 2)); plot(reg3); par(mfrow = c(1, 1))
+acf(residuals(reg3))
+bptest(reg3); dwtest(reg3); bgtest(reg3, order = 2); shapiro.test(residuals(reg3))
+
+```
