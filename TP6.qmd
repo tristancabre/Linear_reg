@@ -68,9 +68,11 @@ P(Y_i=y_i\mid age=x_i)
 =p(x_i)^{y_i}(1-p(x_i))^{1-y_i}
 $
 
-En supposant les observations indépendantes conditionnellement aux âges, la vraisemblance est le produit des probabilités individuelles $ L(y_1,\\ldots,y_n) =\\prod\_{i=1}\^{n} p(x_i)\^{y_i}(1-p(x_i))\^{1-y_i}$
+En supposant les observations indépendantes conditionnellement aux âges, la vraisemblance est le produit des probabilités individuelles :
 
-6.  En guise de première estimation de \$p(x)\$, on met en oeuvre la démarche suivante :
+$L(y_1,\ldots,y_n) =\prod_{i=1}^{n} p(x_i)^{y_i}(1-p(x_i))^{1-y_i}$
+
+6.  En guise de première estimation de $p(x)$, on met en oeuvre la démarche suivante :
 
 <!-- -->
 
