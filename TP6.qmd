@@ -1,0 +1,137 @@
+---
+title: "Untitled"
+format: html
+editor: visual
+---
+
+## Exercice 1
+
+Le jeu de donnée "chdage.txt", disponible dans Moodle, contient les données de 100 patients âgés de 20 à 69 ans (variable age), présentant pour certains une maladie coronarienne (variable chd valant Yes ou No).
+
+```{r}
+df <-read.table("chdage.txt")
+```
+
+1.  Importer ces données sous R sous la forme d’un data.frame. Observer le contenu de chaque variable et transformer leur class si nécessaire.
+
+```{r}
+str(df)
+```
+
+```{r}
+df$age <- as.numeric(df$age)
+df$chd <- as.factor(df$chd)
+```
+
+2.  Proposer une ou des visualisation(s) graphique(s) permettant d’analyser le lien éventuel entre les variables chd et age.
+
+```{r}
+boxplot(age ~ chd,
+        data = df,
+        col = c("lightblue", "salmon"),
+        xlab = "Maladie coronarienne",
+        ylab = "Âge",
+        main = "Distribution de l'âge selon la présence de CHD")
+```
+
+3.  Un lien est-t-il apparent ? Quel test statistique simple permettrait de le confirmer ?
+
+Si les graphiques montrent que les individus atteints d'une maladie coronarienne sont globalement plus âgés, cela suggère une association positive entre l'âge et la maladie.
+
+Pour confirmer statistiquement cette association, on peut utiliser un **test de comparaison de moyennes de Student**.
+
+```{r}
+t.test(age ~ chd, data = df)
+```
+
+4.  On note Y = 1chd=Yes et p(x) = P(Y = 1\|age = x). Donner la loi de Y sachant que age = x en fonction de p(x).
+
+p$
+p(x)=P(Y=1\mid age=x)
+$
+
+Comme Y est une variable binaire, sa loi conditionnelle suit une **loi de Bernoulli** de paramètre $p(x)$ :
+
+On a donc:
+
+$
+P(Y=y\mid age=x)
+=p(x)^y(1-p(x))^{1-y}
+$
+
+5.  En s’appuyant sur cette loi, donner la vraisemblance des observations $(y1, . . . , yn)$ en fonction de $(p(x1), . . . , p(xn))$ où xi désigne l’âge de l’individu i et $yi = 1$ si ce dernier a une maladie coronarienne.
+
+On a pour chaque individu :
+
+$
+P(Y_i=y_i\mid age=x_i)
+=p(x_i)^{y_i}(1-p(x_i))^{1-y_i}
+$
+
+En supposant les observations indépendantes conditionnellement aux âges, la vraisemblance est le produit des probabilités individuelles $ L(y_1,\\ldots,y_n) =\\prod\_{i=1}\^{n} p(x_i)\^{y_i}(1-p(x_i))\^{1-y_i}$
+
+6.  En guise de première estimation de \$p(x)\$, on met en oeuvre la démarche suivante :
+
+<!-- -->
+
+(a) Utiliser les 8 groupes d’âge proposés via la variable agegrp du jeu de données, ce qui forme 8 groupes d’individus associés à ces classes. Calculer $¯x1, . . . , ¯x8$ le milieu de chaque classe d’âge.
+
+```{r}
+# Vérifier les groupes
+levels(df$agegrp)
+
+# Effectifs par groupe
+table(df$agegrp)
+```
+
+```{r}
+milieux <- c(24, 32, 42, 47, 52, 57, 65)
+```
+
+(b) Calculer les proportions de chd = Y es dans chaque groupe, notées ˆp1, . . . , ˆp8 (on pourra utiliser les fonctions table et prop.table).
+
+```{r}
+# Tableau croisé
+tab <- table(df$agegrp, df$chd)
+
+# Proportions par groupe d'âge
+prop <- prop.table(tab, margin = 1)
+
+# Proportions de malades
+p_hat <- prop[, "Yes"]
+
+p_hat
+```
+
+7.  Afin d’analyser la qualité de l’estimation précédente, transformer la variable chd en variable numérique prenant les deux valeurs 0 et 1, et représenter sur un même graphique le nuage de points de age et chd (recodé) et les proportions estimées dans chaque classe (¯xk, ˆpk) pour k = 1, . . . , 8. Quelles vertus et quelles limites cette procédure d’estimation a-t-elle ?
+
+```{r}
+df$chd_num <- ifelse(df$chd == "Yes", 1, 0)
+```
+
+```{r}
+library(ggplot2)
+
+# Graphique
+ggplot(df, aes(x = age, y = chd_num)) +
+  geom_jitter(height = 0.03, width = 0,
+              alpha = 0.5) +
+  labs(
+    title = "Estimation de la probabilité de maladie coronarienne",
+    x = "Âge",
+    y = "Probabilité de CHD"
+  ) +
+  theme_minimal()
+```
+
+8.  On décide de modéliser $p(x)$ à l’aide d’un modèle de régression logistique de paramètre β = (β0, β1) ∈ $R^2$. Quelle hypothèse cela signifie-t-il sur l’expression de $p(x)$ ? Cela est-il compatible avec le graphique précédent ? Quelle(s) autre(s) alternative(s) de modélisation pourrait-on suggérer ?
+
+On souhaite maintenant modéliser la probabilité $p(x)$ à l'aide d'un modèle de régression logistique.
+
+On suppose que le logarithme du rapport de cotes (logit) est une fonction affine de l'âge :
+
+$$\boxed{ \log\left(\frac{p(x)}{1-p(x)}\right) =\beta_0+\beta_1x }$$
+
+En isolant $p(x)$, on obtient :
+
+$\boxed{ p(x)=\frac{\exp(\beta_0+\beta_1x)} {1+\exp(\beta_0+\beta_1x)} }$
