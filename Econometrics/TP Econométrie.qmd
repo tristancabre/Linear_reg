@@ -29,7 +29,7 @@ L'idée est de comparer l'évolution du taux d'homicides dans les deux groupes.
 On commence par importer les données.
 
 ```{r}
-setwd("Econometrics/")
+#setwd("Econometrics/")
 ```
 
 ```{r}
@@ -228,3 +228,252 @@ data.frame(
 - L'estimateur DID corrige ces deux problèmes sous l'hypothèse des tendances parallèles.
 
 **Attention au signe :** un DID négatif signifie que le taux d'homicides a davantage diminué (ou moins augmenté) dans les États n'ayant pas aboli la peine de mort. Cela pourrait être interprété comme un effet dissuasif de la peine de mort, mais ne suffit pas à établir une causalité.
+
+b\.
+
+### i. Estimation par régression linéaire
+
+L'idée est maintenant de retrouver l'estimateur DID à l'aide d'une régression linéaire.
+
+On estime l'équation suivante :
+
+$Y_{it} = \beta_0 +\beta_1 Treated_i +\beta_2 Post_t +\beta_3(Treated_i \times Post_t) +\varepsilon_{it}$
+
+Avec :
+
+- $Y_{it}$ : le taux d'homicides de l'État $i$ à l'année $t$.
+
+- $Treated_i$ : indicatrice égale à 1 si l'État fait partie du groupe traité.
+
+- $Post_t$ : indicatrice égale à 1 si l'année est 1965.
+
+- $Treated_i \times Post_t$ : interaction entre les deux indicatrices.
+
+Le coefficient qui nous intéresse est $\beta_3$ :
+
+```{r}
+modele_DID <- lm(
+  pc_mur ~ treated * post,
+  data = death_6465
+)
+
+summary(modele_DID)
+```
+
+On peut interpréter chaque coefficient grâce au tableau suivant :
+
+| Coefficient | 	 | Interprétation |
+|------------|----|---------------------------------------------------------|
+|  |  |  |
+| $\beta_0$ | 	 | Taux moyen d'homicides du groupe de contrôle en 1964. |
+|  |  |  |
+| $\beta_1$ | 	 | Différence de taux d'homicides entre les groupes en 1964. |
+|  |  |  |
+| $\beta_2$ | 	 | Évolution du taux d'homicides entre 1964 et 1965 dans le groupe de contrôle. |
+|  |  |  |
+| $\beta_3$ | 	 | Estimateur DID : effet différentiel de l'abolition de la peine de mort. |
+
+### ii. Quelle hypothèse de régression n'est pas respectée ?
+
+La difficulté vient du fait que nous disposons de données de panel : chaque État est observé deux fois, en 1964 et en 1965.
+
+Les erreurs associées aux observations d'un même État peuvent donc être corrélées dans le temps.
+
+Cela pose un problème pour l'hypothèse d'indépendance des erreurs.En effet : $Cov(\varepsilon_{i,1964},\varepsilon_{i,1965}) \neq 0)$
+
+Les erreurs d'un même État peuvent être corrélées parce que certaines caractéristiques non observées de cet État persistent dans le temps.
+
+**Conséquence :**
+
+- Les coefficients estimés par les MCO ne sont pas nécessairement biaisés par cette corrélation.
+
+- En revanche, les erreurs standards classiques peuvent être incorrectes.
+
+- Les tests de significativité et les intervalles de confiance risquent donc d'être peu fiables.
+
+Une solution consiste à calculer des erreurs standards robustes au regroupement par État (*clustered standard errors*).
+
+```{r}
+library(lmtest)
+library(sandwich)
+
+coeftest(
+  modele_DID,
+  vcov = vcovCL(modele_DID, cluster = ~state)
+)
+```
+
+### iii. Estimation du DID par première différence
+
+Une autre manière d'estimer le DID consiste à utiliser une équation en première différence.
+
+On calcule, pour chaque État : $\Delta Y_i = Y_{i,1965}-Y_{i,1964}$
+
+On estime ensuite : $\boxed{ \Delta Y_i = \alpha + \beta DID \times Treated_i + u_i }$
+
+Plus précisément : $\Delta Y_i = \alpha + \beta_1 Treated_i + u_i$
+
+Le coefficient $\beta_1$ correspond à l'estimateur DID.
+
+On commence par mettre les données sous forme d'une ligne par État :
+
+```{r}
+death_diff <- death_6465 %>%
+  select(state, year, treated, pc_mur) %>%
+  tidyr::pivot_wider(
+    names_from = year,
+    values_from = pc_mur,
+    names_prefix = "Y"
+  ) %>%
+  mutate(
+    diff = Y1965 - Y1964
+  )
+```
+
+On estime ensuite la régression :
+
+```{r}
+modele_diff <- lm(
+  diff ~ treated,
+  data = death_diff
+)
+
+summary(modele_diff)
+```
+
+(c) Utiliser toutes les années. Faites une comparaison de la tendance avant traitement entre les 4 états qui ont abandonné la peine de mort en 1965 et les autres. Testez l’égalité de la tendance temporelle linéaire avant traitement en utilisant les MCO. L’hypothèse de tendance l’hypothèse d’une tendance commune semble-t-elle se vérifier avant 1965 ? Que pouvez- vous dire de l’hypothèse de la tendance commune après 1965 ? Vous inquiéteriez-vous des effets de composition ? Dans quelle direction ces effets biaiseraient-ils les résultats ?
+
+Dans cette dernière partie, on utilise toutes les années disponibles.
+
+L'objectif est de comparer les tendances temporelles du taux d'homicides entre les deux groupes.
+
+C'est une étape importante pour évaluer la crédibilité de l'hypothèse des tendances parallèles.
+
+### 1. Visualisation des tendances
+
+On commence par calculer les taux moyens d'homicides par groupe et par année.
+
+```{r}
+tendances <- death %>%
+  group_by(year, treated) %>%
+  summarise(
+    moyenne = mean(pc_mur, na.rm = TRUE),
+    .groups = "drop"
+  )
+```
+
+et les évolutions :
+
+```{r}
+ggplot(tendances,
+       aes(x = year, y = moyenne,
+           color = factor(treated))) +
+  
+  geom_line(linewidth = 1) +
+  
+  geom_vline(
+    xintercept = 1965,
+    linetype = "dashed"
+  ) +
+  
+  labs(
+    title = "Évolution du taux d'homicides",
+    x = "Année",
+    y = "Taux d'homicides",
+    color = "Groupe"
+  ) +
+  
+  scale_color_discrete(
+    labels = c("Contrôle", "Traité")
+  ) +
+  
+  theme_minimal()
+```
+
+Visuellement, avant 1965, les tendances ne semblent pas parallèles
+
+### 2. Tester l'égalité des tendances avant traitement
+
+On veut maintenant vérifier statistiquement si les deux groupes présentent la même tendance temporelle avant 1965.
+
+Pour cela, on estime une régression linéaire sur les années antérieures à 1965 :
+
+$Y_{it} = \beta_0 +\beta_1 Treated_i +\beta_2 Year_t +\beta_3(Treated_i \times Year_t) +\varepsilon_{it}$
+
+Le coefficient qui nous intéresse est $\beta_3$ .
+
+Il mesure la différence entre les tendances temporelles des deux groupes.
+
+```{r}
+death_before <- death %>%
+  filter(year < 1965)
+
+modele_trend <- lm(
+  pc_mur ~ treated * year,
+  data = death_before
+)
+
+summary(modele_trend)
+```
+
+### Test statistique
+
+On teste :
+
+$H_0 : \beta_3 = 0$ contre $H_1 : \beta_3 \neq 0$
+
+- Si la p-value est supérieure à 5 %, on ne rejette pas l'hypothèse d'égalité des tendances.
+
+- Si la p-value est inférieure à 5 %, on rejette l'hypothèse d'égalité des tendances.
+
+On peut récupérer directement la p-value :
+
+```{r}
+summary(modele_trend)$coefficients[
+  "treated:year", "Pr(>|t|)"
+]
+```
+
+**Interprétation :**
+
+Si l'on ne rejette pas $H_0$, les données ne permettent pas de mettre en évidence une différence statistiquement significative entre les tendances temporelles des deux groupes avant 1965.
+
+Cela constitue un élément favorable à l'utilisation de la méthode DID.
+
+Attention : ne pas rejeter $H_0$ ne signifie pas que les tendances sont nécessairement identiques.
+
+### 3. Que peut-on dire des tendances après 1965 ?
+
+Après 1965, il faut être plus prudent.
+
+Si les tendances des deux groupes divergent après le traitement, cela peut être lié à l'effet de l'abolition de la peine de mort.
+
+Mais cette divergence peut également être due à d'autres facteurs qui touchent différemment les deux groupes.
+
+Il est donc difficile de distinguer :
+
+- l'effet causal de l'abolition ;
+
+- les autres évolutions propres aux États traités.
+
+C'est précisément pour cette raison que l'hypothèse des tendances parallèles concerne les tendances **en l'absence de traitement**, et non nécessairement les tendances observées après le traitement.
+
+### 4. Faut-il s'inquiéter des effets de composition ?
+
+Oui, les effets de composition peuvent constituer une source de biais.
+
+Le taux d'homicides dépend notamment de la composition de la population : âge, structure démographique, urbanisation, etc.
+
+Si la composition de la population évolue différemment dans les États traités et dans les États contrôles, les différences de taux d'homicides peuvent être influencées par ces évolutions.
+
+Par exemple, si les États ayant aboli la peine de mort connaissent une augmentation plus importante de la proportion de jeunes hommes, cela pourrait entraîner une hausse du taux d'homicides indépendamment de l'abolition.
+
+**Dans quelle direction ces effets biaisent-ils les résultats ?**
+
+Cela dépend de la nature des changements démographiques :
+
+- Si les changements augmentent davantage les taux d'homicides dans les États traités, l'estimateur DID sera biaisé à la hausse.
+
+- S'ils diminuent davantage les taux d'homicides dans les États traités, l'estimateur DID sera biaisé à la baisse.
+
+Il n'existe donc pas de direction de biais déterminée a priori.
