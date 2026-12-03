@@ -1,0 +1,165 @@
+---
+title: "TP3"
+format: html
+editor: visual
+---
+
+## Exercice 1
+
+L’objectif de cet exercice est d’estimer l’impact de la peine de mort sur les taux d’homicides en utilisant des estimations de différences de différences.
+
+Vous utiliserez le jeu de données death.dta (du site Web de Justin Wolfers) qui contient des séries temporelles au niveau des états américains sur les taux d’homicides, le fait qu’un état la peine de mort et les caractéristiques de la population de 1960 à 2000. En 1965, l’Iowa (IA), New York (NY), le Vermont (VT) et la Virginie occidentale (WV) ont abandonné la peine de mort.
+
+On distingue donc deux groupes :
+
+- **Groupe traité** : les quatre États ayant abandonné la peine de mort.
+
+- **Groupe de contrôle** : les autres États, qui n'ont pas abandonné la peine de mort en 1965.
+
+On compare également deux périodes :
+
+- **Avant traitement** : 1964.
+
+- **Après traitement** : 1965.
+
+L'idée est de comparer l'évolution du taux d'homicides dans les deux groupes.
+
+### Préparation des données sous R
+
+On commence par importer les données.
+
+```{r}
+setwd("Econometrics/")
+```
+
+```{r}
+library(haven)
+library(dplyr)
+library(ggplot2)
+library(modelsummary)
+
+# Importation des données
+death <- read_dta("death.dta")
+```
+
+```{r}
+# Vérification des variables
+names(death)
+```
+
+```{r}
+head(death)
+```
+
+Créer une variable indicatrice qui prend la valeur 1 pour ces états et la valeur 0 pour les autres. Créez une variable indicatrice prenant la valeur 1 pour la période après 1965 et 0 sinon.
+
+```{r}
+death <- death %>%
+  mutate(
+    treated = ifelse(st %in% c("IA", "NY", "VT", "WV"), 1, 0),
+    post = ifelse(year >= 1965, 1, 0)
+  )
+```
+
+Ne garder que 1964 et 1965 dans (a)-(c)
+
+```{r}
+death_6465 <- death %>%
+  filter(year %in% c(1964, 1965))
+```
+
+On dispose maintenant de quatre groupes d'observations :
+
+| Groupe          | 	    | Année | 	    | treated | 	    | post |
+|-----------------|-----|-------|-----|---------|-----|------|
+|                 |     |       |     |         |     |      |
+| États contrôles | 	    | 1964  | 	    | 0       | 	    | 0    |
+|                 |     |       |     |         |     |      |
+| États traités   | 	    | 1964  | 	    | 1       | 	    | 0    |
+|                 |     |       |     |         |     |      |
+| États contrôles | 	    | 1965  | 	    | 0       | 	    | 1    |
+|                 |     |       |     |         |     |      |
+| États traités   | 	    | 1965  | 	    | 1       | 	    | 1    |
+
+(a) Calculez à la main l’impact de la peine de mort sur le taux de meurtre (pc_mur) pour les années 1964/65 en utilisant :
+
+On cherche à calculer trois estimateurs de l'effet de l'abolition de la peine de mort sur le taux d'homicides.
+
+### i. Estimateur transversal en 1964
+
+On commence par comparer les taux d'homicides entre les deux groupes en 1964, c'est-à-dire avant l'abolition.
+
+L'estimateur est : $\widehat{\beta}_{CS} = \overline{Y}_{T,1964} - \overline{Y}_{C,1964}$
+
+Avec :
+
+- $Y$ : le taux d'homicides (`pc_mur`) ;
+
+- $T$ : le groupe traité ;
+
+- $C$ : le groupe de contrôle (ceux qui n'ont pas aboli la peine de mort).
+
+On calcule donc la différence entre le taux moyen d'homicides des quatre États traités et celui des autres États.
+
+```{r}
+moyennes_1964 <- death_6465 %>%
+  filter(year == 1964) %>%
+  group_by(treated) %>%
+  summarise(moyenne = mean(pc_mur, na.rm = TRUE))
+
+moyennes_1964
+```
+
+```{r}
+
+# Estimateur transversal
+CS <- moyennes_1964$moyenne[2] -
+  moyennes_1964$moyenne[1]
+
+CS
+```
+
+**Interprétation :**
+
+Cet estimateur mesure la différence moyenne de taux d'homicides entre les deux groupes avant l'abolition.
+
+Cependant, il ne permet pas d'isoler l'effet causal de la peine de mort.
+
+En effet, les États traités et les États contrôles peuvent présenter des caractéristiques différentes (population, niveau de développement, urbanisation, etc.).
+
+La différence observée peut donc être liée à ces caractéristiques plutôt qu'à la peine de mort.
+
+### ii. Estimateur avant/après
+
+On cherche maintenant à mesurer l'évolution du taux d'homicides entre 1964 et 1965 uniquement pour les États traités.
+
+L'estimateur est : $\widehat{\beta}_{AA} = \overline{Y}_{T,1965} - \overline{Y}_{T,1964}$
+
+Il correspond à la différence entre le taux moyen d'homicides des États traités après et avant l'abolition
+
+```{r}
+moyennes_traite <- death_6465 %>%
+  filter(treated == 1) %>%
+  group_by(year) %>%
+  summarise(moyenne = mean(pc_mur, na.rm = TRUE))
+
+moyennes_traite
+```
+
+```{r}
+# Estimateur avant/après
+AA <- moyennes_traite$moyenne[2] -
+  moyennes_traite$moyenne[1]
+
+AA
+```
+
+**Interprétation :**
+
+Cet estimateur mesure l'évolution du taux d'homicides dans les États ayant abandonné la peine de mort.
+
+Toutefois, cette évolution ne peut pas être entièrement attribuée à l'abolition.
+
+En effet, d'autres phénomènes peuvent avoir influencé les taux d'homicides entre 1964 et 1965 (évolution économique, changements sociaux, etc.).
+
+Il est donc nécessaire de prendre en compte l'évolution du groupe de contrôle.
