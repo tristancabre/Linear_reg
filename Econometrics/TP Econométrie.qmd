@@ -163,3 +163,68 @@ Toutefois, cette évolution ne peut pas être entièrement attribuée à l'aboli
 En effet, d'autres phénomènes peuvent avoir influencé les taux d'homicides entre 1964 et 1965 (évolution économique, changements sociaux, etc.).
 
 Il est donc nécessaire de prendre en compte l'évolution du groupe de contrôle.
+
+### iii. Estimateur des doubles différences (DID)
+
+C'est l'estimateur qui nous intéresse principalement.
+
+Il consiste à comparer l'évolution du taux d'homicides dans les États traités avec celle observée dans les États contrôles.
+
+La formule est : $\boxed{ DID = (Y_{T,1965}-Y_{T,1964}) - (Y_{C,1965}-Y_{C,1964}) }$
+
+```{r}
+moyennes <- death_6465 %>%
+  group_by(treated, year) %>%
+  summarise(
+    moyenne = mean(pc_mur, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+moyennes
+```
+
+```{r}
+# Évolution dans le groupe traité
+evolution_T <- moyennes %>%
+  filter(treated == 1) %>%
+  summarise(diff = moyenne[year == 1965] -
+              moyenne[year == 1964]) %>%
+  pull(diff)
+
+# Évolution dans le groupe de contrôle
+evolution_C <- moyennes %>%
+  filter(treated == 0) %>%
+  summarise(diff = moyenne[year == 1965] -
+              moyenne[year == 1964]) %>%
+  pull(diff)
+
+# Estimateur DID
+DID <- evolution_T - evolution_C
+
+DID
+```
+
+**Interprétation :**
+
+L'estimateur DID permet de neutraliser les différences initiales entre les deux groupes ainsi que les évolutions temporelles communes.
+
+Il repose néanmoins sur une hypothèse fondamentale : **l'hypothèse des tendances parallèles** : en l'absence de traitement, les taux d'homicides des deux groupes auraient évolué de manière similaire.
+
+### iv. Comparaison des estimateurs 
+
+Discutez du signe et de la taille de ces estimations et de leurs différences
+
+```{r}
+data.frame(
+  Estimateur = c("Transversal", "Avant-après", "DID"),
+  Valeur = c(CS, AA, DID)
+)
+```
+
+- L'estimateur transversal peut être biaisé par les différences initiales entre les États.
+
+- L'estimateur avant/après peut être biaisé par les évolutions temporelles communes.
+
+- L'estimateur DID corrige ces deux problèmes sous l'hypothèse des tendances parallèles.
+
+**Attention au signe :** un DID négatif signifie que le taux d'homicides a davantage diminué (ou moins augmenté) dans les États n'ayant pas aboli la peine de mort. Cela pourrait être interprété comme un effet dissuasif de la peine de mort, mais ne suffit pas à établir une causalité.
